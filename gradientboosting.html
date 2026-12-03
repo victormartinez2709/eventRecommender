@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GradientBoosting &middot; Live Electronic Music Discovery in Colorado</title>
 <link rel="stylesheet" href="assets/style.css">
+<style>main a { overflow-wrap: anywhere; }</style>
 </head>
 <body>
 
@@ -31,26 +32,307 @@
 
 <main>
 <h1>Gradient Boosting</h1>
-<p class="lede">To be completed in Module 5.</p>
+<p class="lede">Can a running sum of small trees, each one correcting the last, tell an electronic night from its listing better than AdaBoost?</p>
 
-<div class="pending">
-  <strong>Not yet started.</strong> This section is completed in Module 5.
+<h2 id="overview">Overview</h2>
+
+<p>
+  <strong>Gradient boosting</strong> is a boosting method like <a href="adaboost.html">AdaBoost</a>:
+  it builds small trees one after another, and each new tree works on what the trees before it
+  got wrong. The difference is <em>how</em> a tree learns what was wrong. AdaBoost reweights the
+  rows. Gradient boosting keeps the rows as they are and changes the <em>target</em>: each new
+  tree is fit to the current <strong>residuals</strong>, the part of the answer the model still
+  misses.
+</p>
+
+<p>
+  The model is a <strong>running sum</strong>. It starts from one constant guess F<sub>0</sub>,
+  the mean of y under squared error. Then, for rounds m = 1, 2, &hellip;, M:
+</p>
+
+<ol>
+  <li>Compute the residual of every training row, r<sub>i</sub> = y<sub>i</sub> &minus; F<sub>m&minus;1</sub>(x<sub>i</sub>).</li>
+  <li>Fit a small regression tree h<sub>m</sub> to the residuals (not to y). Each leaf predicts the mean residual of its rows.</li>
+  <li>Add a shrunken copy of the tree: <strong>F<sub>m</sub>(x) = F<sub>m&minus;1</sub>(x) + &nu; h<sub>m</sub>(x)</strong>, where &nu; is the learning rate.</li>
+</ol>
+
+<p>
+  Figure 1 shows this on made-up points. The first tree is a stump that splits the residuals
+  into a low group and a high group. Adding half of it (&nu; = 0.5) moves the flat start toward
+  the data, and the mean squared error drops from 0.66 to 0.39. Each later tree corrects what
+  is left, and after 100 stumps the sum of small steps has become a detailed staircase that
+  follows the curve. No single stump could draw that shape.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/concept_running_sum.png" alt="Four panels: a flat starting line with residuals, a stump fit to the residuals, the updated model after one tree, and the model after 10 and 100 trees">
+  <figcaption><strong>Figure 1. Gradient boosting as a running sum of small trees</strong> (made-up points, squared error, stumps, learning rate 0.5). Each tree is fit to the residuals of the model so far, and a shrunken copy of it is added.</figcaption>
+</figure>
+
+<p>
+  <strong>Why the residuals?</strong> Because they point downhill. Under squared-error loss,
+  L = &frac12;(y &minus; F)<sup>2</sup>, the slope of the loss with respect to the prediction is
+  &minus;(y &minus; F). So the residual y &minus; F is exactly the <strong>negative gradient</strong>
+  of the loss: the direction that lowers the loss fastest, for every row at once (Figure 2, left).
+  Fitting a tree to the negative gradient is gradient descent where each step is a tree. This
+  is what makes the method general. Any differentiable loss can be used, and the tree is fit to
+  its negative gradient. For a yes/no label like ours the loss is the <strong>log-loss</strong>.
+  The model F is the log-odds, p = 1 / (1 + e<sup>&minus;F</sup>), and the negative gradient
+  is y &minus; p (Figure 2, right). Each tree therefore pushes the probability of electronic events up and
+  of the others down, by an amount that shrinks as the model gets them right.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/concept_negative_gradient.png" alt="Left: the squared-error loss of one point with its tangent and a step toward y. Right: the log-loss for y = 1 and y = 0 as a function of the log-odds">
+  <figcaption><strong>Figure 2. The residual is the negative gradient.</strong> Left: under squared error, &minus;slope = y &minus; F. Right: under log-loss, &minus;slope = y &minus; p, so at p = 0.5 an electronic event pulls the model up by 0.5 and any other event pulls it down by 0.5.</figcaption>
+</figure>
+
+<p>
+  <strong>The learning rate</strong> &nu; scales every tree before it is added. With &nu; = 1 each
+  tree corrects the residuals completely, which also copies their noise. A small &nu; takes small
+  steps, so the model needs more trees but each one changes little, and the noise of any one
+  tree is averaged away. <strong>Too many trees overfit.</strong> The training error keeps
+  falling as trees are added, because each tree chases what is left. Once only noise is left,
+  the new trees fit that noise and the error on new data starts to rise (Figure 3). The number
+  of trees, the learning rate and the tree depth are therefore tuned together on data the model
+  was not trained on.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/concept_learning_rate.png" alt="Three panels of training and validation error against the number of trees for learning rates 1.0, 0.3 and 0.05">
+  <figcaption><strong>Figure 3. Learning rate and too many trees</strong> (made-up noisy points, depth-2 trees). Rate 1.0 is best after only 3 trees and then overfits; rate 0.3 is best at 14 trees and rate 0.05 at 99. In every panel the training error falls toward 0 while the validation error turns back up, from 0.31&ndash;0.34 at its best to 0.38&ndash;0.48 after 400 trees.</figcaption>
+</figure>
+
+<h2 id="data">Data Prep</h2>
+
+<p>
+  Gradient boosting is supervised, so it needs <strong>labeled data</strong>. It uses the same
+  question and the same 480 labeled events as every supervised tab
+  (<a href="naivebayes.html#data">Naive Bayes</a>, <a href="dectrees.html#data">Decision Trees</a>,
+  <a href="regression.html">Regression</a>, <a href="adaboost.html#data">AdaBoost</a>):
+  240 electronic and 240 not, each described only by its format. No genre and no venue are used.
+</p>
+
+<figure>
+  <img src="assets/figures/naivebayes/labeled_sample.png" alt="Ten labeled event rows with name, venue, date, the five format features and the label">
+  <figcaption><strong>Figure 4. The labeled data</strong> (shared with Modules 3 and 4; name, venue and date are kept only to read the results).</figcaption>
+</figure>
+
+<p>
+  The columns are the same 11 used for AdaBoost: <code>start_hour</code>,
+  <code>lineup_size</code>, <code>lead_time_days</code> (&minus;1 = unknown), <code>month</code>
+  and seven 0/1 day columns. The <strong>weekday is a category</strong> (0 = Sunday &hellip;
+  6 = Saturday), so it was one-hot encoded with <code>pd.get_dummies</code> into
+  <code>day_sun</code> &hellip; <code>day_sat</code>, exactly as shown in Figures 5 and 6 of the
+  <a href="adaboost.html#data">AdaBoost tab</a>. The other four columns are numbers with a
+  meaningful order, so they were kept as they are. Trees do not need scaling. The label was coded as
+  a number, <strong>1 = electronic, 0 = not electronic</strong>, so the residual y &minus; p is a
+  number too.
+</p>
+
+<p>
+  The events were split with <code>train_test_split</code> (70/30, stratified, same seed) into
+  a <strong>training set</strong> of 336 events and a <strong>testing set</strong> of 144 events.
+  The split is made on the text label before it is turned into 0/1, as in Modules 3 and 4. Stratifying
+  on 0/1 instead would shuffle the rows differently and give a different testing set. The script
+  checks that the 144 test events are exactly the AdaBoost test events, so every model on the site is
+  compared on the same shows. The two sets are <strong>disjoint</strong>, which is essential
+  here. Gradient boosting can keep adding trees until it fits the training set almost perfectly
+  (Figure 8), so a score on training events would say nothing about new listings. All the
+  settings were chosen with 5-fold cross validation <em>inside the training set</em>, and the
+  testing set was used once, at the end.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/train_sample.png" alt="First six rows of the gradient boosting training set: 11 numeric columns and the 0/1 label">
+  <figcaption><strong>Figure 5. Training set</strong> (first 6 of 336). The first column is the event&rsquo;s row number in the labeled data.</figcaption>
+</figure>
+
+<figure>
+  <img src="assets/figures/gradientboosting/test_sample.png" alt="First six rows of the gradient boosting testing set">
+  <figcaption><strong>Figure 6. Testing set</strong> (first 6 of 144). No event appears in both sets.</figcaption>
+</figure>
+
+<ul>
+  <li>Labeled data: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module3/events_labeled.csv">exports/module3/events_labeled.csv</a></li>
+  <li>Training set: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/gb_train.csv">exports/module5/gb_train.csv</a> &middot; Testing set: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/gb_test.csv">exports/module5/gb_test.csv</a></li>
+  <li>Tuning results: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/gb_cv_summary.csv">exports/module5/gb_cv_summary.csv</a></li>
+</ul>
+
+<h2 id="code">Code</h2>
+
+<ul>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/gradient_boosting.py">gradient_boosting.py</a> &mdash; the split, the cross-validated tuning, the final model, tree 1 by hand and the comparison with AdaBoost</li>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/concept_figures_m5.py">concept_figures_m5.py</a> &mdash; Figures 1&ndash;3</li>
+</ul>
+
+<pre><code>X_train, X_test, lab_train, lab_test = train_test_split(X, df["label"], test_size=0.3,
+                                                        random_state=42, stratify=df["label"])
+y_train = (lab_train == "electronic").astype(int)
+#tuning: validation log-loss after every tree, 5 folds, 4 depths x 5 learning rates
+for depth in [1, 2, 3, 4]:
+    for lr in [0.01, 0.05, 0.1, 0.3, 1.0]:
+        for tr, va in StratifiedKFold(5, shuffle=True, random_state=42).split(X_train, y_train):
+            m = GradientBoostingClassifier(learning_rate=lr, max_depth=depth, n_estimators=500,
+                                           random_state=42).fit(X_train.iloc[tr], y_train.iloc[tr])
+            losses.append([log_loss(y_train.iloc[va], p[:, 1])
+                           for p in m.staged_predict_proba(X_train.iloc[va])])
+model = GradientBoostingClassifier(learning_rate=0.3, max_depth=1, n_estimators=93,
+                                   random_state=42).fit(X_train, y_train)
+accuracy_score(y_test, model.predict(X_test))</code></pre>
+
+<h2 id="results">Results</h2>
+
+<h3>Tree 1 by hand</h3>
+
+<p>
+  The training set is balanced (168 electronic, 168 not), so the starting log-odds is
+  F<sub>0</sub> = ln(0.5 / 0.5) = 0. Every event starts at p = 0.5, and every residual
+  y &minus; p is +0.5 for an electronic event and &minus;0.5 for any other. The first tree of
+  the chosen model is a stump on the residuals, and it asks the same question as every model
+  on this site: <code>start_hour &le; 20.01</code> (does the show start after 8 pm?). For
+  log-loss a leaf&rsquo;s value is the sum of its residuals divided by the sum of
+  p(1 &minus; p), a Newton step rather than the plain mean used under squared error. The values
+  computed by hand match scikit-learn&rsquo;s to every digit:
+</p>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Leaf</th><th>Events</th><th>Electronic</th><th>Sum of residuals</th><th>Leaf value = sum / (0.25 &times; events)</th><th>scikit-learn</th><th>F<sub>1</sub> = 0 + 0.3 &times; value</th><th>p<sub>1</sub> = P(electronic)</th></tr>
+  <tr><td>Starts by 8 pm</td><td>230</td><td>75</td><td>75(0.5) &minus; 155(0.5) = &minus;40</td><td>&minus;40 / 57.5 = &minus;0.696</td><td>&minus;0.696</td><td>&minus;0.209</td><td>0.448</td></tr>
+  <tr><td>Starts after 8 pm</td><td>106</td><td>93</td><td>93(0.5) &minus; 13(0.5) = +40</td><td>40 / 26.5 = 1.509</td><td>1.509</td><td>+0.453</td><td>0.611</td></tr>
+</table>
 </div>
 
-<h2>Overview</h2>
-<p>To be completed.</p>
+<p>
+  After one tree a late show is 61% likely to be electronic and an early show 45% likely.
+  The residuals for tree 2 are now 1 &minus; 0.611 = 0.389 for an electronic late show but
+  1 &minus; 0.448 = 0.552 for an electronic early show. The events the first tree got wrong
+  carry the larger residuals, so the next tree aims at them. This is how gradient boosting
+  focuses on the mistakes, with no reweighting at all. After 93 trees the training log-loss has
+  fallen from 0.693 (p = 0.5 for everyone) to 0.410.
+</p>
 
-<h2>Data Prep</h2>
-<p>To be completed.</p>
+<h3>Tuning the depth, the learning rate and the number of trees</h3>
 
-<h2>Code</h2>
-<p>To be completed.</p>
+<p>
+  Twenty combinations were tried: tree depth 1 to 4 and learning rates 0.01, 0.05, 0.1, 0.3
+  and 1.0, each with up to 500 trees. For every combination, 5-fold cross validation on the
+  336 training events recorded the validation log-loss and accuracy after every single tree
+  (<code>staged_predict_proba</code>). The setting with the <strong>lowest mean validation
+  log-loss</strong> was chosen. Log-loss was used rather than accuracy because each validation
+  fold holds only 67 events: one event moves the accuracy by 1.5 points, so the accuracy curves
+  are jagged, while the log-loss uses the predicted probabilities and changes smoothly.
+</p>
 
-<h2>Results</h2>
-<p>To be completed.</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Lowest validation log-loss (at trees)</th><th>rate 0.01</th><th>rate 0.05</th><th>rate 0.1</th><th>rate 0.3</th><th>rate 1.0</th></tr>
+  <tr><td><strong>depth 1 (stumps)</strong></td><td>0.517 (500)</td><td>0.496 (484)</td><td>0.496 (242)</td><td><strong>0.496 (93)</strong></td><td>0.515 (27)</td></tr>
+  <tr><td>depth 2</td><td>0.499 (500)</td><td>0.499 (103)</td><td>0.500 (63)</td><td>0.509 (14)</td><td>0.537 (3)</td></tr>
+  <tr><td>depth 3</td><td>0.505 (328)</td><td>0.504 (55)</td><td>0.503 (30)</td><td>0.509 (10)</td><td>0.570 (2)</td></tr>
+  <tr><td>depth 4</td><td>0.519 (200)</td><td>0.520 (45)</td><td>0.520 (20)</td><td>0.524 (6)</td><td>0.576 (2)</td></tr>
+</table>
+</div>
 
-<h2>Conclusions</h2>
-<p>To be completed.</p>
+<figure>
+  <img src="assets/figures/gradientboosting/cv_logloss_by_trees.png" alt="Validation log-loss against the number of trees for five learning rates with stumps; rate 0.3 reaches 0.496 at 93 trees and rate 1.0 rises after about 30 trees">
+  <figcaption><strong>Figure 7. Validation loss as trees are added</strong> (stumps, mean over 5 folds of the training set, log scale). The dot marks the chosen setting.</figcaption>
+</figure>
+
+<p>
+  Figure 7 shows what the learning rate does. Rates 0.05, 0.1 and 0.3 all reach the
+  <strong>same lowest loss, 0.496</strong>, after 484, 242 and 93 trees: the learning rate
+  times the number of trees stays near 25, so a smaller rate only takes more, smaller steps to
+  the same place. Rate 0.01 is so slow that 500 trees are not enough. Rate 1.0 drops fastest
+  but bottoms out higher (0.515 after 27 trees) and then climbs steeply. After about 30
+  trees it is fitting noise. Rate 0.3 with <strong>93 stumps</strong> was chosen because it
+  reaches the best loss with the fewest trees. Its validation accuracy at that point is 0.747.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/train_vs_validation_error.png" alt="Four panels of training and validation error against the number of trees for depths 1 to 4; deeper trees drive the training error to about 0.02 while the validation error rises to about 0.29 to 0.31">
+  <figcaption><strong>Figure 8. Training and validation error as trees are added</strong>, for each tree depth (learning rate 0.3, 5-fold CV). Error = 1 &minus; accuracy.</figcaption>
+</figure>
+
+<p>
+  Figure 8 shows the second setting, the depth, and the overfitting that too many trees cause.
+  With trees of depth 2 to 4, the training error falls to about 2% (within 50&ndash;100 trees at depths 3 and 4, by 500 trees at depth 2).
+  The models end up memorizing almost every training event, and the validation error climbs to
+  0.29&ndash;0.31 after 500 trees. With stumps the training error falls slowly (0.16 after 500
+  trees) and the validation error stays near 0.26. Stumps win because each one can only look at one
+  feature, so the model is a sum of separate effects, one for the start time, one for the
+  on-sale window, one for Friday, and so on. Deeper trees can also learn combinations
+  (&ldquo;late <em>and</em> Saturday <em>and</em> in March&rdquo;), but with 336 events those
+  combinations are mostly noise. The same thing showed on the Regression tab, where a model
+  of separate effects (logistic regression) did very well.
+</p>
+
+<h3>The final model on the testing set</h3>
+
+<figure>
+  <img src="assets/figures/gradientboosting/confusion_matrices.png" alt="Confusion matrices: AdaBoost 48, 24, 13, 59 (accuracy 0.74); gradient boosting 54, 18, 14, 58 (accuracy 0.78)">
+  <figcaption><strong>Figure 9. Confusion matrices</strong> on the 144 test events: AdaBoost from Part 4 and gradient boosting. Rows are the true label, columns the prediction.</figcaption>
+</figure>
+
+<p>
+  Gradient boosting with 93 stumps at learning rate 0.3 classified <strong>112 of the 144 test
+  events correctly, an accuracy of 0.778</strong> (ROC AUC 0.826). It found 54 of the 72
+  electronic events and 58 of the 72 others. Its training accuracy is 0.801, close to the test
+  accuracy, so the model does not overfit much. The start time dominates the trees (Figure 10):
+  31 of the 93 stumps split on it and it carries 66% of the importance. The on-sale window comes
+  next (18 stumps, 11%), followed by Friday and Sunday.
+</p>
+
+<figure>
+  <img src="assets/figures/gradientboosting/feature_importance.png" style="max-width:560px; margin:0 auto" alt="Feature importance: start_hour 0.66, lead_time_days 0.11, day_fri 0.07, day_sun 0.07, day_sat 0.03, lineup_size 0.02, month 0.02">
+  <figcaption><strong>Figure 10. Which features the trees rely on</strong> (each feature&rsquo;s share of the total squared-error reduction, on the residuals, from the splits on it).</figcaption>
+</figure>
+
+<h3>Gradient boosting vs AdaBoost from Part 4</h3>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Model (same 144 test events)</th><th>Accuracy</th><th>Correct</th><th>ROC AUC</th><th>Electronic found (of 72)</th><th>False alarms (of 72)</th></tr>
+  <tr><td>AdaBoost, 99 stumps, rate 1.0</td><td>0.743</td><td>107</td><td>0.829</td><td>48</td><td>13</td></tr>
+  <tr><td><strong>Gradient boosting, 93 stumps, rate 0.3</strong></td><td><strong>0.778</strong></td><td><strong>112</strong></td><td>0.826</td><td><strong>54</strong></td><td>14</td></tr>
+</table>
+</div>
+
+<p>
+  <strong>Gradient boosting did better than AdaBoost by 3.5 percentage points (5 more events
+  right)</strong>, even though both are sums of about 100 stumps on the same columns. The gain comes
+  almost entirely from the electronic events. Gradient boosting found 6 more of them (54 against 48)
+  and raised only 1 more false alarm. The two models agree on 131 of the 144 events, and
+  their ranking of events is practically the same (AUC 0.826 against 0.829). The likely reason
+  for the difference is the loss. AdaBoost&rsquo;s exponential loss multiplies the weight of a
+  missed event by e<sup>&alpha;</sup> every round it is missed, so a few events that look nothing like their
+  label get enormous weight. The training events include such cases: daytime electronic events such as a 1 pm block
+  party, late-night Latin concerts at Stampede that are not electronic, and labeling errors such as
+  Madeon, an electronic producer, filed as not electronic. Log-loss grows only linearly for
+  such points, and the small learning rate adds each stump gently, so gradient boosting spends its
+  trees on the many ordinary electronic shows instead. Five events on 144 is a modest margin. Ten
+  test events sit within 0.01 of p = 0.5 (mostly 8 pm weekend shows), so a different test set could
+  change the order of two models this close.
+</p>
+
+<h2 id="conclusions">Conclusions</h2>
+
+<p>
+  Adding up many small corrections works well for spotting electronic nights. Gradient boosting
+  identifies 78% of shows correctly from only when they start, which day they fall on, how
+  many artists are billed and how far ahead tickets go on sale. That is the best result on the
+  site so far. It catches three out of four electronic events while raising a false alarm on
+  only one in five other shows. The model also says something about how the scene works. The
+  best version uses one-question trees, so every fact about a listing adds its own push toward
+  &ldquo;electronic&rdquo; or &ldquo;not&rdquo;, and combinations of facts did not help.
+  A late start is by far the strongest push, a short on-sale window comes next, and a Friday helps.
+  The remaining misses are the same kinds of shows every model on the site has trouble
+  with. One kind is electronic headliners playing early, concert-style dates at Red Rocks,
+  Mission Ballroom or the Fillmore, announced months ahead. The other is late-night shows that are not
+  electronic, such as Latin concerts at Stampede, which look exactly like club nights. Telling those apart will need
+  more than the format of the listing.
+</p>
 
 </main>
 

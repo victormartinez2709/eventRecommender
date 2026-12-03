@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XGBoost &middot; Live Electronic Music Discovery in Colorado</title>
 <link rel="stylesheet" href="assets/style.css">
+<style>main a { overflow-wrap: anywhere; }</style>
 </head>
 <body>
 
@@ -31,26 +32,338 @@
 
 <main>
 <h1>XGBoost</h1>
-<p class="lede">To be completed in Module 5.</p>
+<p class="lede">Does gradient boosting with built-in penalties and early stopping do better at spotting an electronic night, and which of all the models on this site does best?</p>
 
-<div class="pending">
-  <strong>Not yet started.</strong> This section is completed in Module 5.
+<h2 id="overview">Overview</h2>
+
+<p>
+  <strong>XGBoost</strong> (extreme gradient boosting) is gradient boosting with extra
+  machinery. It still builds a running sum of small trees, each one aimed at what the model so
+  far gets wrong (see the <a href="gradientboosting.html#overview">GradientBoosting tab</a>).
+  What it adds is a <strong>regularized objective</strong>: when it grows a tree it minimizes
+  the training loss <em>plus</em> a penalty on the tree itself,
+</p>
+
+<p style="text-align:center">
+  Objective = &sum;<sub>i</sub> loss(y<sub>i</sub>, F(x<sub>i</sub>)) + &sum;<sub>trees</sub>
+  [ &gamma; T + &frac12; &lambda; &sum;<sub>j</sub> w<sub>j</sub><sup>2</sup> ],
+</p>
+
+<p>
+  where T is the number of leaves in a tree and w<sub>j</sub> is the value (weight) of leaf j.
+  The two penalties pull in different directions from the loss:
+</p>
+
+<ul>
+  <li><strong>&lambda; penalizes large leaf weights.</strong> XGBoost uses, for every row, the
+  first derivative g and second derivative h of the loss. For log-loss, g = p &minus; y and h = p(1 &minus; p). With G and H the sums of g and h over
+  the rows in a leaf, the best leaf weight is <strong>w = &minus;G / (H + &lambda;)</strong>. With
+  &lambda; = 0 this is the Newton step used on the GradientBoosting tab. A larger &lambda; shrinks every
+  weight toward 0, and a small leaf (small H) is shrunk the most, because a handful of
+  events is the weakest evidence (Figure 1, left).</li>
+  <li><strong>&gamma; penalizes every extra leaf.</strong> A split is scored by how much it
+  lowers the objective, its <strong>gain</strong>,
+  &frac12;[G<sub>L</sub><sup>2</sup>/(H<sub>L</sub>+&lambda;) + G<sub>R</sub><sup>2</sup>/(H<sub>R</sub>+&lambda;)
+  &minus; (G<sub>L</sub>+G<sub>R</sub>)<sup>2</sup>/(H<sub>L</sub>+H<sub>R</sub>+&lambda;)] &minus; &gamma;. A split
+  whose improvement does not pay for the extra leaf is pruned (Figure 1, right). Trees stay
+  small unless the data really supports a split.</li>
+</ul>
+
+<figure>
+  <img src="assets/figures/xgboost/concept_objective.png" alt="Left: the best leaf weight against lambda for a big leaf and a small leaf. Right: the gains of four candidate splits on a log scale, with a vertical line at gamma = 1 separating kept and pruned splits">
+  <figcaption><strong>Figure 1. The two penalties of the regularized objective</strong> (made-up numbers). Left: &lambda; shrinks leaf weights, and at &lambda; = 5 the 5-event leaf keeps only 20% of its weight against 67% for the 40-event leaf. Right: a split is kept only if its gain is larger than &gamma;.</figcaption>
+</figure>
+
+<p>
+  The second addition is <strong>early stopping</strong>. Gradient boosting needs the right
+  number of trees: too few underfit, too many overfit (Figure 3 of the GradientBoosting tab).
+  XGBoost answers this while training. A <strong>validation set</strong> is held out from the
+  training data, and after every new tree XGBoost computes the loss on it. When the validation
+  loss has not improved for a set number of trees (the <em>patience</em>), training stops and
+  the model is kept at the tree where the validation loss was lowest (Figure 2). The learning
+  rate (called &eta;) can then be set small, and early stopping finds how many trees it needs.
+  XGBoost is also built for speed. It handles missing values, sorts each feature once into
+  bins, and searches many features for the best split in parallel (the trees themselves are still built
+  one after another). Those features matter little on 336 events, but they are
+  why it is widely used on large tables.
+</p>
+
+<figure>
+  <img src="assets/figures/xgboost/concept_early_stopping.png" alt="Training loss falling toward zero and validation loss falling then rising, with the best tree at 34 marked and a shaded 20-tree patience window">
+  <figcaption><strong>Figure 2. Early stopping</strong> (made-up data, fast trees with no penalties). The validation loss is lowest at tree 34, and the next 20 trees (the patience) do not beat it. Training stops and the model at tree 34 is kept. Without stopping, the validation loss climbs from 0.54 to 0.71.</figcaption>
+</figure>
+
+<h2 id="data">Data Prep</h2>
+
+<p>
+  XGBoost is supervised, so it needs <strong>labeled data</strong>: the same 480 labeled events
+  as every supervised tab on this site (240 electronic, 240 not), each described only by its
+  format. Start time, weekday, number of artists, days between on-sale and the show
+  (&minus;1 = unknown) and month. No genre and no venue are used.
+</p>
+
+<figure>
+  <img src="assets/figures/naivebayes/labeled_sample.png" alt="Ten labeled event rows with name, venue, date, the five format features and the label">
+  <figcaption><strong>Figure 3. The labeled data</strong> (shared with Modules 3 and 4; name, venue and date are kept only to read the results).</figcaption>
+</figure>
+
+<p>
+  <strong>XGBoost works on numbers.</strong> Two columns are not numbers in the sense it needs.
+  The <strong>weekday</strong> is a category stored as a code, 0 = Sunday to 6 = Saturday. Left as
+  it is, it would tell the trees that Saturday is &ldquo;more&rdquo; than Friday and as far from
+  Sunday as possible. It was turned into seven 0/1 columns with <strong>one-hot encoding</strong>
+  (<code>pd.get_dummies</code>), one column per day, so each event has a single 1 among
+  <code>day_sun</code> &hellip; <code>day_sat</code>. The <strong>label</strong> is text
+  (&ldquo;electronic&rdquo; / &ldquo;not_electronic&rdquo;), and the <code>binary:logistic</code>
+  objective needs it as <strong>1 = electronic, 0 = not electronic</strong>. Start hour, number
+  of artists, lead time and month already are numbers with a meaningful order, so they were
+  kept. Trees need no scaling. That leaves 11 numeric columns (Figures 4 and 5).
+</p>
+
+<figure>
+  <img src="assets/figures/xgboost/onehot_before.png" style="max-width:620px; margin:0 auto" alt="Six rows with the weekday as a code and as a day name, and the label as text">
+  <figcaption><strong>Figure 4. Before:</strong> the weekday is one column holding a category, and the label is text.</figcaption>
+</figure>
+
+<figure>
+  <img src="assets/figures/xgboost/onehot_after.png" alt="The same six rows with seven day columns of zeros and ones and a 0/1 label">
+  <figcaption><strong>Figure 5. After:</strong> 11 numeric columns and a 0/1 label, ready for XGBoost.</figcaption>
+</figure>
+
+<p>
+  The events were split with <code>train_test_split</code> (70/30, stratified on the text label,
+  same seed) into a <strong>training set</strong> of 336 events and a <strong>testing set</strong>
+  of 144 events. These are exactly the same 144 test events as on every other supervised tab (the
+  script checks this), so all six models can be compared on the same shows. The sets are
+  <strong>disjoint</strong>, because a model tested on events it was trained on is only being asked
+  to remember them. Early stopping needs a third set. So 20% of the <em>training</em> set
+  (68 events, stratified) was held out as the <strong>validation set</strong>, and the trees were grown
+  on the other 268. The validation set decides when to stop adding trees. The testing set plays no
+  part in any choice and was used once, at the end.
+</p>
+
+<figure>
+  <img src="assets/figures/xgboost/train_sample.png" alt="First six rows of the 268 training events used to grow the trees">
+  <figcaption><strong>Figure 6. Training set, part used to grow the trees</strong> (first 6 of 268). The first column is the event&rsquo;s row number in the labeled data.</figcaption>
+</figure>
+
+<figure>
+  <img src="assets/figures/xgboost/validation_sample.png" alt="First six rows of the 68 validation events used for early stopping">
+  <figcaption><strong>Figure 7. Training set, part held out for early stopping</strong> (first 6 of 68).</figcaption>
+</figure>
+
+<figure>
+  <img src="assets/figures/xgboost/test_sample.png" alt="First six rows of the XGBoost testing set">
+  <figcaption><strong>Figure 8. Testing set</strong> (first 6 of 144). No event appears in more than one of the three sets.</figcaption>
+</figure>
+
+<ul>
+  <li>Labeled data: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module3/events_labeled.csv">exports/module3/events_labeled.csv</a></li>
+  <li>Training set (with a column marking the 68 validation events): <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_train.csv">exports/module5/xgb_train.csv</a> &middot; Testing set: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_test.csv">exports/module5/xgb_test.csv</a></li>
+  <li>Tuning results: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_cv_results.csv">exports/module5/xgb_cv_results.csv</a> &middot; Model comparison: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/model_comparison.csv">exports/module5/model_comparison.csv</a></li>
+</ul>
+
+<h2 id="code">Code</h2>
+
+<ul>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/xgboost_model.py">xgboost_model.py</a> &mdash; one-hot encoding, the three sets, the cross-validated tuning with early stopping, the final model, tree 1 by hand and the feature importance (named so that it does not hide the <code>xgboost</code> package)</li>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/compare_models.py">compare_models.py</a> &mdash; every supervised model on the site, on the same 144 test events</li>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/concept_figures_m5.py">concept_figures_m5.py</a> &mdash; Figures 1&ndash;2</li>
+</ul>
+
+<pre><code>onehot = pd.get_dummies(df["weekday"].map(DAYS), prefix="day").astype(int)
+X = pd.concat([df[["start_hour", "lineup_size", "lead_time_days", "month"]], onehot], axis=1)
+X_train, X_test, lab_train, lab_test = train_test_split(X, df["label"], test_size=0.3,
+                                                        random_state=42, stratify=df["label"])
+y_train = (lab_train == "electronic").astype(int)
+#a validation set for early stopping, taken out of the training set
+X_fit, X_val, y_fit, y_val = train_test_split(X_train, y_train, test_size=0.2,
+                                              random_state=42, stratify=y_train)
+model = xgb.XGBClassifier(n_estimators=2000, learning_rate=0.05, max_depth=3, reg_lambda=0,
+                          gamma=0.5, objective="binary:logistic", eval_metric="logloss",
+                          early_stopping_rounds=50, random_state=42)
+#early stopping watches the last set in eval_set, the validation set
+model.fit(X_fit, y_fit, eval_set=[(X_fit, y_fit), (X_val, y_val)], verbose=False)
+model.best_iteration + 1                       #83 trees
+accuracy_score(y_test, model.predict(X_test))  #predict uses the trees up to the best one</code></pre>
+
+<h2 id="results">Results</h2>
+
+<h3>Tuning the depth and the two penalties</h3>
+
+<p>
+  Three settings were tuned together: the tree depth (1, 2, 3, 4, 6), &lambda; (0, 1, 10, 50)
+  and &gamma; (0, 0.5, 2), 60 combinations in all, with the learning rate fixed at 0.05. Each
+  combination was scored by 5-fold cross validation on the 336 training events. In each fold,
+  XGBoost grew trees on four fifths, used the fifth fold as its early-stopping set (patience 50 trees) and was
+  then scored on that same fold. As on the GradientBoosting tab, the combination with the
+  <strong>lowest mean validation log-loss</strong> was chosen, because accuracy on a 67-event
+  fold moves 1.5 points per event.
+</p>
+
+<figure>
+  <img src="assets/figures/xgboost/tuning_depth_lambda.png" alt="Validation accuracy and validation log-loss against max_depth for four values of lambda, gamma 0.5; lambda 50 is worst on log-loss, and depth 3 with lambda 0 has the lowest log-loss">
+  <figcaption><strong>Figure 9. Validation accuracy and log-loss for each depth and &lambda;</strong> (&gamma; = 0.5, mean over 5 folds). The circle marks the chosen setting.</figcaption>
+</figure>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Setting</th><th>Mean validation log-loss</th><th>Mean trees at the stop</th></tr>
+  <tr><td>&lambda; = 0 / 1 / 10 / 50</td><td>0.499 / 0.501 / 0.508 / 0.522</td><td>112 / 149 / 252 / 555</td></tr>
+  <tr><td>&gamma; = 0 / 0.5 / 2</td><td>0.499 / 0.502 / 0.521</td><td></td></tr>
+  <tr><td>depth 1 / 2 / 3 / 4 / 6</td><td>0.507 / 0.505 / 0.506 / 0.508 / 0.511</td><td></td></tr>
+</table>
 </div>
 
-<h2>Overview</h2>
-<p>To be completed.</p>
+<p>
+  The penalties are clear at the strong end. <strong>&lambda; = 50 shrinks every leaf so much</strong>
+  that the model needs about 555 trees before early stopping, five times as many as with no
+  penalty, and still ends with a worse loss (0.522). &gamma; = 2 prunes so many splits that the trees
+  become too crude (0.521). The depth matters little, with depth 6 slightly worst. At the mild end the
+  differences vanish. Every combination with &lambda; &le; 1, &gamma; &le; 0.5 and depth &le; 4 lands
+  between 0.492 and 0.498, and their accuracies are a jagged 0.72&ndash;0.77 with no pattern
+  (Figure 9, left). The lowest log-loss, <strong>0.492 for depth 3, &lambda; = 0, &gamma; = 0.5</strong>
+  (validation accuracy 0.747, about 75 trees), was chosen. With 336 events the
+  data cannot really separate these settings, and any of them would be a fair choice. On a few hundred
+  short rows the leaf-weight penalty did not help. The learning rate, early stopping and the default
+  minimum leaf size (H &ge; 1, at least four events at p = 0.5) already keep the leaves stable. The
+  pruning penalty &gamma; did help, a little.
+</p>
 
-<h2>Data Prep</h2>
-<p>To be completed.</p>
+<h3>Early stopping on the validation set</h3>
 
-<h2>Code</h2>
-<p>To be completed.</p>
+<figure>
+  <img src="assets/figures/xgboost/early_stopping.png" alt="Training log-loss falling to 0.36 and validation log-loss flattening near 0.53, with the best tree at 83 and training stopped after 133 trees">
+  <figcaption><strong>Figure 10. Early stopping of the final model.</strong> Trees are grown on 268 events, and the log-loss is checked on the 68 validation events after each one.</figcaption>
+</figure>
 
-<h2>Results</h2>
-<p>To be completed.</p>
+<p>
+  The chosen model was grown on the 268 events and watched on the 68 validation events. The
+  validation log-loss was lowest, <strong>0.531, at tree 83</strong>. After 50 more trees
+  without improvement training stopped at tree 133, and the model kept its first 83 trees. The flat
+  stretch after about tree 100 is &gamma; at work. From tree 102 on, no split gains enough to pay
+  for a new leaf, so every new tree is a single leaf with a value below 0.0001, which changes almost nothing. The 83 kept trees have 491 leaves in all.
+  The same model with &gamma; = 0 runs to 157 trees and 964 leaves.
+</p>
 
-<h2>Conclusions</h2>
-<p>To be completed.</p>
+<h3>Tree 1 by hand</h3>
+
+<p>
+  The 268 events are balanced (134 electronic), so XGBoost starts at p = 0.5 for every event. Then
+  g = p &minus; y is &minus;0.5 for an electronic event and +0.5 for any other, and h = 0.25. The
+  first tree splits on <code>start_hour &lt; 20.02</code> (gain 78.3) and then on Sunday, the
+  on-sale window and the month. Each leaf weight below was computed by hand as &minus;G / (H + &lambda;)
+  times the learning rate 0.05, and matches XGBoost&rsquo;s value exactly. The last column shows
+  what &lambda; = 1 would have done: the 5-event leaves lose a third or more of their weight, and the
+  131-event leaf hardly changes.
+</p>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Leaf (path)</th><th>Events</th><th>Electronic</th><th>G</th><th>H</th><th>&minus;G/H &times; 0.05 (by hand)</th><th>XGBoost</th><th>&minus;G/(H+1), if &lambda; = 1</th></tr>
+  <tr><td>by 8 pm, not Sunday, before June</td><td>31</td><td>17</td><td>&minus;1.5</td><td>7.75</td><td>0.0097</td><td>0.0097</td><td>0.171 (from 0.194)</td></tr>
+  <tr><td>by 8 pm, not Sunday, June or later</td><td>131</td><td>40</td><td>25.5</td><td>32.75</td><td>&minus;0.0389</td><td>&minus;0.0389</td><td>&minus;0.756 (from &minus;0.779)</td></tr>
+  <tr><td>by 8 pm, Sunday, on sale under 7 days or unknown</td><td>14</td><td>0</td><td>7.0</td><td>3.50</td><td>&minus;0.1000</td><td>&minus;0.1000</td><td>&minus;1.556 (from &minus;2.000)</td></tr>
+  <tr><td>by 8 pm, Sunday, on sale 7+ days ahead</td><td>9</td><td>2</td><td>2.5</td><td>2.25</td><td>&minus;0.0556</td><td>&minus;0.0556</td><td>&minus;0.769 (from &minus;1.111)</td></tr>
+  <tr><td>after 8 pm, on sale under 95 days or unknown, before 10 pm</td><td>32</td><td>28</td><td>&minus;12.0</td><td>8.00</td><td>0.0750</td><td>0.0750</td><td>1.333 (from 1.500)</td></tr>
+  <tr><td>after 8 pm, on sale under 95 days or unknown, 10 pm or later</td><td>41</td><td>41</td><td>&minus;20.5</td><td>10.25</td><td>0.1000</td><td>0.1000</td><td>1.822 (from 2.000)</td></tr>
+  <tr><td>after 8 pm, on sale 95+ days, before 9:30 pm</td><td>5</td><td>1</td><td>1.5</td><td>1.25</td><td>&minus;0.0600</td><td>&minus;0.0600</td><td>&minus;0.667 (from &minus;1.200)</td></tr>
+  <tr><td>after 8 pm, on sale 95+ days, 9:30 pm or later</td><td>5</td><td>5</td><td>&minus;2.5</td><td>1.25</td><td>0.1000</td><td>0.1000</td><td>1.111 (from 2.000)</td></tr>
+</table>
+</div>
+
+<p>
+  The tree already reads like the earlier tabs. Every one of the 41 shows that start at 10 pm or
+  later and go on sale less than 95 days ahead (or have no known on-sale date) is electronic, and none of the 14 early Sunday shows
+  with no real on-sale window is. (XGBoost&rsquo;s reported gain leaves out the &frac12;: 78.3 is
+  33.5<sup>2</sup>/46.25 + 33.5<sup>2</sup>/20.75, twice the value of the formula above.)
+</p>
+
+<h3>The final model on the testing set</h3>
+
+<figure>
+  <img src="assets/figures/xgboost/confusion_matrix.png" style="max-width:420px; margin:0 auto" alt="XGBoost confusion matrix: 42, 30, 12, 60 (accuracy 0.71)">
+  <figcaption><strong>Figure 11. Confusion matrix</strong> of XGBoost on the 144 test events. Rows are the true label, columns the prediction.</figcaption>
+</figure>
+
+<p>
+  XGBoost with 83 trees of depth 3 classified <strong>102 of the 144 test events correctly, an
+  accuracy of 0.708</strong>. It found 42 of the 72 electronic events and 60 of the 72 others.
+  Its accuracy was 0.821 on the 268 training events and 0.765 on the 68 validation events. Its
+  <strong>ROC AUC is 0.838, the highest of any model on the site</strong>, so it is the best at
+  <em>ranking</em> events from most to least likely electronic. Its weakness is the 0.5 cutoff.
+  It is cautious: 30 electronic shows stayed below it, 14 of them only just (p between 0.4 and 0.5). Of the 20 test events on which XGBoost and gradient boosting disagree, gradient
+  boosting is right on 15. Five of those 15 are electronic shows at 8 pm on a Saturday,
+  to which gradient boosting gave p = 0.500 and XGBoost 0.36 to 0.47. On those shows the
+  difference between the two models is a coin landing on its edge. The listing really does not say
+  which kind of night an 8 pm weekend show is. XGBoost also learned from 268 events instead of 336,
+  because 68 were held back for early stopping.
+</p>
+
+<figure>
+  <img src="assets/figures/xgboost/feature_importance.png" style="max-width:560px; margin:0 auto" alt="Feature importance by gain: start_hour 0.67, lead_time_days 0.15, day_sun 0.05, month 0.04, day_fri 0.03, lineup_size 0.02">
+  <figcaption><strong>Figure 12. Which features the XGBoost trees rely on</strong> (each feature&rsquo;s share of the total gain of the splits in the 83 kept trees).</figcaption>
+</figure>
+
+<p>
+  The start time carries 67% of the total gain in the 83 kept trees, and 153 of their 408 splits
+  use it. The on-sale window is second with 15% and 105 splits, and nothing else passes 5%. Every boosting model on the site
+  agrees on this order (AdaBoost 53% and 25%, gradient boosting 66% and 11%).
+</p>
+
+<h3>Every supervised model on the same 144 test events</h3>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Model (tab)</th><th>Accuracy</th><th>Correct of 144</th><th>ROC AUC</th><th>Electronic found (of 72)</th><th>False alarms (of 72)</th></tr>
+  <tr><td><strong>Gradient boosting, 93 stumps (GradientBoosting)</strong></td><td><strong>0.778</strong></td><td><strong>112</strong></td><td>0.826</td><td>54</td><td>14</td></tr>
+  <tr><td>Logistic regression (Regression)</td><td>0.771</td><td>111</td><td>0.820</td><td>52</td><td>13</td></tr>
+  <tr><td>Naive Bayes, multinomial (NaiveBayes)</td><td>0.750</td><td>108</td><td>0.803</td><td>48</td><td>12</td></tr>
+  <tr><td>AdaBoost, 99 stumps (AdaBoost)</td><td>0.743</td><td>107</td><td>0.829</td><td>48</td><td>13</td></tr>
+  <tr><td>XGBoost, 83 trees of depth 3 (XGBoost)</td><td>0.708</td><td>102</td><td><strong>0.838</strong></td><td>42</td><td>12</td></tr>
+  <tr><td>Decision tree, Gini, depth 5 (DecTrees)</td><td>0.708</td><td>102</td><td>0.773</td><td>55</td><td>25</td></tr>
+</table>
+</div>
+
+<figure>
+  <img src="assets/figures/xgboost/model_comparison.png" alt="Bar chart of test accuracy for the six models: gradient boosting 0.778, logistic regression 0.771, Naive Bayes 0.750, AdaBoost 0.743, XGBoost 0.708, decision tree 0.708">
+  <figcaption><strong>Figure 13. Accuracy of every supervised model on the same 144 test events.</strong> Each earlier model was refit with exactly the settings on its tab, and each reproduces the accuracy reported there.</figcaption>
+</figure>
+
+<p>
+  <strong>Gradient boosting did best, with 112 of 144 events right (0.778).</strong> It beats
+  logistic regression by only <strong>0.7 percentage points, one event</strong>. It beats Naive Bayes by
+  2.8 points (4 events), AdaBoost by 3.5 points (5 events), and XGBoost and the best decision tree by
+  6.9 points (10 events). Measured by ranking instead (ROC AUC), XGBoost is first (0.838) and the
+  three boosting models are within 0.012 of each other. The honest summary is that two groups stand
+  out. Gradient boosting and logistic regression are tied at the top. Both are, at heart, sums
+  of separate effects of each fact, which is also the setting the tuning chose for gradient boosting
+  (stumps). The single tree, the one model that must stack its questions in one chain, ties for last
+  with twice as many false alarms as anything else. The models share most of their errors.
+  79 test events are right under every model and 20 are wrong under every model. Thirteen of those 20 are
+  electronic shows that start by 8 pm, most of them sold months ahead at concert venues such as Red Rocks,
+  Mission Ballroom and the Fillmore. The other 7 are not electronic, mostly late nights such as three Latin
+  concerts at Stampede. Two are labeling errors (a Nutcracker ballet filed as electronic and an MGMT DJ set
+  filed as not). No model that reads only the format can sort these out. On 144 events one event is 0.7 points, so the order of the top four
+  models could change on a different set of shows.
+</p>
+
+<h2 id="conclusions">Conclusions</h2>
+
+<p>
+  XGBoost confirms, with a different method, everything the other tabs found about Colorado
+  listings. When a show starts is the single most telling fact, and how far ahead tickets go on sale is
+  the second. All 41 shows in the data the trees were grown on that start at 10 pm or later and go on
+  sale less than three months ahead (or with no announced on-sale date) are electronic. XGBoost is slightly the best of all the models at putting
+  the listings in order from most to least likely electronic. That is what a recommender
+  needs, because it can show a listener the most likely electronic nights first, even when Ticketmaster&rsquo;s
+  genre is missing. Its plain yes/no answers are less accurate than gradient boosting&rsquo;s, because
+  it is cautious about the many 8 pm weekend shows that could go either way. Across all six models,
+  about three listings in four can be sorted correctly from their format alone, and the best
+  methods reach 77&ndash;78%. The extra machinery of XGBoost (penalties, early stopping, deeper trees) did not move
+  that ceiling. The limit is set by the listings, not by the models. Around one show in seven fools
+  every model, and catching those will need information about the artists, not just the format of the night.
+</p>
 
 </main>
 

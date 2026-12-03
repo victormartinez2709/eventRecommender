@@ -105,7 +105,7 @@ for recorded music and what is available for live music remains wide.
     corridor, from Fort Collins through Denver to Colorado Springs, together with mountain
     towns that host seasonal electronic events, marking the Front Range corridor and the mountain
     towns that appear in the collected listings. Collection is state-wide rather than
-    city-by-city, and eighteen Colorado cities are represented in the current data.
+    city-by-city, and 25 Colorado cities were represented in the listings by the end of November 2026.
     Denver is the state&rsquo;s primary live music market, placing in the top ten United
     States cities for concert ticket demand in Bandsintown&rsquo;s 2025 report, with
     Boulder and Colorado Springs within roughly an hour&rsquo;s drive, which
@@ -121,16 +121,18 @@ and regular audience favor certain kinds of shows. If those venue identities can
 measured, they connect a show a listener already enjoyed to similar nights at
 similar rooms. This project therefore collects every music event on sale in
 Colorado each week from Ticketmaster, cleans it, and turns it into a numerical
-profile of each venue (Figure 2). Those profiles are then explored with clustering,
-to find which venues program alike, and with PCA, to find what separates them,
-before later modules use them for prediction and recommendation.
+profile of each venue (Figure 2). Those profiles are then compared with one another,
+to find which venues program alike and what separates them, and the listings are
+later used to recognize and recommend shows.
 </p>
 
 <figure>
-  <img src="assets/figures/intro_pipeline.png" alt="Diagram: Listings, Clean events, Venue profiles, Clustering and PCA, Recommend shows">
+  <img src="assets/figures/intro_pipeline_final.png" alt="Diagram: listings are collected every two days and cleaned; venue profiles lead to which venues program alike; events with a known genre and on-sale dates lead to whether a show is an electronic night and how early tickets go on sale; all three lead to recommending shows">
   <figcaption>
-    <strong>Figure 2. From listings to recommendations.</strong> The blue box is the
-    step added in this module: regression and AdaBoost.
+    <strong>Figure 2. From listings to recommendations.</strong> Listings are collected
+    every two days and cleaned. The blue boxes are the three questions the project
+    answers before a show can be recommended: which venues program alike, whether a
+    listing is an electronic night, and how early its tickets go on sale.
   </figcaption>
 </figure>
 
@@ -139,25 +141,25 @@ Genre labels are a weak point of the listings. More than a quarter of the events
 collected here carry no useful genre (Ticketmaster files them under
 &ldquo;Other&rdquo;), and some labels are simply wrong. If the format of an event can
 reveal what kind of night it is, those listings can still be found. The project
-therefore also asks a supervised question: from only when an event starts, which day
-it falls on, how many artists are billed and how far ahead tickets go on sale, can a
-model tell whether it is an electronic event? The Naive Bayes and Decision Trees tabs
-answer this with labeled data, and both find that late weekend starts and short
-on-sale windows are strong signs of an electronic night.
+therefore also asks whether the everyday details of a listing (when it starts, which
+day it falls on, how many artists are billed and how far ahead tickets go on sale) are
+enough to tell whether it is an electronic night, by learning from shows whose genre is
+known. They largely are: late weekend starts and short on-sale windows are strong signs
+of an electronic night, and nearly eight listings in ten can be sorted correctly from
+these details alone.
 </p>
 
 <p>
 Timing is the other half of the discovery problem. A listener can only go to a show
 they hear about before it happens, and the shows that are announced late are the
-easiest to miss. In the collected listings, tickets for electronic events go on sale a
-median of 64 days before the show, against 135 days for other music, so someone who
+easiest to miss. In the collected listings, half of the electronic events go on sale
+64 days or less before the show, while for other music that point is 135 days, so someone who
 checks once a month will miss many electronic nights that were announced and sold
-between two checks. The Regression tab measures what drives this timing: the venue
-matters most, and big touring headliners and large rooms sell months ahead while
-club nights are announced a few weeks out. The same tab and the AdaBoost tab return
-to the electronic-or-not question with two more models, logistic regression and
-boosted decision stumps, and both again point to late starts, weekend nights and short
-on-sale windows. Together these results describe what a good alert for a listener
+between two checks. What drives this timing was also measured: the venue matters
+most, and big touring headliners and large rooms sell months ahead while club nights
+are announced a few weeks out. Every way of looking at the electronic-or-not question,
+from the simplest to the most elaborate, points to the same signs: late starts, weekend
+nights and short on-sale windows. Together these results describe what a good alert for a listener
 should do: flag likely electronic nights from the format of a new listing, and check
 for them every few days rather than every few weeks.
 </p>
@@ -175,6 +177,86 @@ for them every few days rather than every few weeks.
   <li>How far in advance are electronic events announced, and does that lead time differ by venue size or by the prominence of the artist?</li>
   <li>Given the artists a listener already follows, can other artists they are likely to enjoy be identified from live performance history alone, without any audio or listening data?</li>
   <li>Do the events that sell out differ in any observable way from those that do not, beyond the popularity of the headlining artist?</li>
+</ol>
+
+<h2 id="qa">Q&amp;A</h2>
+
+<p>
+  The ten questions above were written before any data was collected. As the project went on,
+  the listings turned out to say much more about the format and timing of shows than about which
+  artists play together, so the work followed that evidence. Below, each question is answered as far
+  as the collected listings allow. Where a question could not be answered, the reason is given.
+</p>
+
+<ol class="questions">
+  <li>
+    <strong>Which artists repeatedly appear on the same bills, and do those pairings form communities?</strong><br>
+    <em>Not answered.</em> Most Colorado listings name a single act, and about one in six names none
+    at all, so a few months of listings contain too few shared bills to reveal stable communities.
+    The project turned instead to what every listing does contain: the venue, the time and the on-sale
+    date. Artist pairings remain the natural next step as the record grows.
+  </li>
+  <li>
+    <strong>Do Colorado venues have distinguishable musical identities?</strong><br>
+    <em>Yes.</em> The venues fall into four families: electronic nightclubs, rock rooms that put several
+    bands on one bill, Latin and country dance halls, and a large group of theatres and concert halls that
+    book a little of everything. The biggest difference between rooms is not the genre but the kind of
+    night (a late club night against an early concert), followed by how far ahead each room plans. These
+    identities were measured from what and how each room books rather than from its exact list of artists.
+  </li>
+  <li>
+    <strong>How much of the electronic activity comes from local and regional artists versus touring acts?</strong><br>
+    <em>Not answered.</em> The listings do not say where an artist is based, and many electronic nights
+    list no artist at all. One related finding: the busiest headliners, those with the most upcoming shows
+    elsewhere, go on sale earlier, about a week earlier each time the headliner&rsquo;s calendar doubles.
+  </li>
+  <li>
+    <strong>Does who performs with whom capture styles finer than &ldquo;electronic&rdquo;, such as house versus drum and bass?</strong><br>
+    <em>Not answered</em>, for the same reason as question 1. What the project did show is that the
+    shape of a listing (a late weekend show, announced a few weeks ahead) separates electronic nights from
+    other music well, but it cannot tell one electronic style from another.
+  </li>
+  <li>
+    <strong>Is there a seasonal pattern, and does it differ between Front Range cities and mountain towns?</strong><br>
+    <em>Partly.</em> Listings only reach about four months ahead, and collection began in September 2026,
+    so a full year has not yet been seen. The apparent drop in spring shows in the listings is simply
+    shows that have not been announced yet, not a real quiet season. Answering this properly needs at
+    least a full year of collection, which continues every few days.
+  </li>
+  <li>
+    <strong>Can the artists whose Colorado bookings are growing fastest be spotted early?</strong><br>
+    <em>Not answered.</em> Growth can only be measured by watching the same artists over many months.
+    The record of every listing over time started in September 2026 and is still too short, but it is
+    being kept for exactly this purpose.
+  </li>
+  <li>
+    <strong>Which venues are entry points for artists new to Colorado?</strong><br>
+    <em>Not answered</em>, for the same reason: it needs an artist&rsquo;s first and later Colorado shows,
+    which only a longer record can provide. The venue families from question 2 are the natural starting
+    point, since club rooms and large theatres already book very different kinds of shows.
+  </li>
+  <li>
+    <strong>How far in advance are electronic events announced, and does it depend on venue size or the artist&rsquo;s prominence?</strong><br>
+    <em>Yes.</em> Half of the electronic shows went on sale 64 days or less before the date, against
+    135 days for other music, and nearly half appeared less than two months ahead. The venue matters
+    most: large rooms such as Red Rocks sell months ahead, while club nights are announced a few weeks
+    out. At the same venue and on the same kind of night, the gap between electronic and other shows
+    shrinks to about two weeks. Busier headliners go on sale earlier. A listener who checks once a month
+    will miss many electronic nights.
+  </li>
+  <li>
+    <strong>Can artists a listener would enjoy be found from live performance history alone, without any listening data?</strong><br>
+    <em>Partly.</em> The first building block works. From only the time, day, number of artists and
+    on-sale date of a listing, nearly eight shows in ten were correctly sorted into electronic or not,
+    even when the genre was missing, and venues group into clear families of similar nights. Recommending
+    specific artists to a specific listener needs the artist pairings of question 1, which is the next step.
+  </li>
+  <li>
+    <strong>Do events that sell out differ from those that do not?</strong><br>
+    <em>Not answered.</em> The ticketing feed only reports whether a show is on sale, off sale,
+    rescheduled or cancelled. It never says that a show sold out, so a sold-out show cannot be told apart
+    from one that simply stopped selling.
+  </li>
 </ol>
 
 </main>

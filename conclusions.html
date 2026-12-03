@@ -31,23 +31,135 @@
 
 <main>
 <h1>Conclusions</h1>
-<p class="lede">To be completed in the final module.</p>
+<p class="lede">What the listings reveal about live electronic music in Colorado, and what listeners, artists and venues can do with it.</p>
 
-<h2>What This Project Found</h2>
-
-<div class="pending">
-  <strong>Status.</strong> Conclusions are written once the analysis is complete, in the
-  final project module. This section will contain five or more paragraphs of entirely
-  non-technical writing, with supporting images.
-</div>
+<h2>Finding the shows</h2>
 
 <p>
-This section will describe what the project found, in plain language and without reference
-to models, methods or technical vocabulary. It is written for a reader with no background
-in machine learning or statistics who wants to know what was learned about live electronic
-music in Colorado: which parts of the scene connect to which, how venues differ from one
-another, whether live performance history really can point a listener toward music they
-would enjoy, and what any of it means for the people who play, book and attend these shows.
+  This project started from a simple frustration. Colorado has one of the busiest live music
+  scenes in the country, and electronic nights happen somewhere in the state almost every
+  weekend, yet they are surprisingly easy to miss. Shows are spread across dozens of venues and
+  many websites. Many are announced only a few weeks ahead, and the labels that are supposed to say
+  what kind of music a show is are often missing or wrong. To understand the problem, every music
+  event on sale in Colorado was collected from Ticketmaster every week, starting in September 2026.
+  By the end of November that record held more than 1,800 shows in 25 cities, from Red Rocks
+  to small Denver clubs to mountain festivals. Each listing was cleaned and checked, and duplicates and
+  cancelled shows were set aside. Then the same three questions were asked of the listings in many
+  different ways. Which venues are alike, and what makes an electronic night look different from
+  any other concert? How early do these shows become visible to the public? And how far can a
+  listing alone take someone who is trying to find the right show? The answers turned out to be
+  consistent from one approach to the next, and they point to concrete changes in how people
+  look for shows.
+</p>
+
+<h2>Venues have personalities</h2>
+
+<p>
+  The first finding is that a venue says a lot about the night. Colorado&rsquo;s rooms fall into a
+  few recognizable families. One is the electronic nightclubs. Another is the rock rooms that book several bands on one
+  bill. A third is the Latin and country dance halls, and the largest is a group of theatres and concert halls that book
+  a little of everything. These identities are steady. The lineup changes every night, but a
+  club&rsquo;s hours, size and regular crowd keep pulling it toward the same kind of show.
+  Electronic music is also more concentrated than the size of the scene suggests. The 240
+  electronic shows studied in detail took place at 32 venues, but the ten busiest rooms held 70% of
+  them, and one building alone (Club Vinyl and its basement and rooftop) held more than one in five.
+  It is not only a club story, though. Large rooms such as Mission Ballroom and Red Rocks host many
+  electronic headliners, and about one show in seven at the theatres is electronic. For a listener,
+  following a handful of venues is already a good way to find most of the scene. For a newcomer
+  to the state, the venue list in the image below is a practical starting map.
+</p>
+
+<figure>
+  <img src="assets/figures/conclusions/where_electronic_happens.png" alt="Bar chart of the ten venues with the most electronic shows, led by Mission Ballroom, The Church Nightclub and the rooms of Club Vinyl">
+  <figcaption><strong>Where Colorado&rsquo;s electronic nights happen.</strong> A few rooms carry most of the scene.</figcaption>
+</figure>
+
+<h2>An electronic night has a recognizable shape</h2>
+
+<p>
+  The clearest signal of all is the clock. Almost half of the electronic shows start at 9 pm or
+  later, against fewer than one in ten of all other concerts, and more than half of the other
+  concerts start before 8 pm. The calendar is the second signal. Eighty-five percent of electronic shows
+  fall on a Friday or a Saturday, compared with about four in ten other concerts, which spread
+  across the whole week. A third signal, coming up in the next section, is how late the tickets go on sale.
+  Taken together these signals describe a typical electronic night in Colorado. It is a
+  weekend show that starts late, is announced a few weeks out, and is held at one of the rooms that
+  specialize in it. The pattern matters because the music label on a listing cannot be trusted.
+  More than a quarter of all listings carry no useful genre at all, and some are simply wrong. In the
+  listings studied, a ballet performance was tagged as electronic and a DJ set by a well-known band was not.
+  The start time and the day, by contrast, are filled in on almost every listing and are hard to get
+  wrong, and the on-sale date is known for about two listings in three. Reading those everyday details
+  is a more dependable guide than the label.
+</p>
+
+<figure>
+  <img src="assets/figures/conclusions/when_shows_happen.png" alt="Two bar charts: start times, where 47% of electronic shows start at 9 pm or later against 8% of other music; and days of the week, where 85% of electronic shows are on Friday or Saturday against 41%">
+  <figcaption><strong>When the shows happen.</strong> Electronic nights are late and on weekends; other concerts start earlier and spread across the week.</figcaption>
+</figure>
+
+<h2>Electronic shows are announced late</h2>
+
+<p>
+  Timing is the other half of the discovery problem, and it is where electronic music differs most.
+  Half of the electronic shows went on sale 64 days or less before the date. For other music the
+  middle point is 135 days, more than twice as long. Nearly half of the electronic shows (45%) appeared
+  less than two months before they happened, compared with only one in ten other concerts. This
+  difference comes mostly from where and when electronic music is played rather than from the music
+  itself. Club nights everywhere are booked and announced on short notice. When an electronic show and
+  another show are held at the same venue on the same kind of night, the gap shrinks to about two
+  weeks. Big touring names and the largest rooms are the exception, going on sale many months ahead
+  whatever the genre. The practical consequence is simple. Someone who checks for shows once a
+  month will regularly miss electronic nights that were announced, promoted and sold out between
+  two checks. Looking every few days, or even every week, would catch almost all of them, since only
+  about one electronic show in sixteen went on sale less than a month ahead.
+</p>
+
+<figure>
+  <img src="assets/figures/conclusions/how_early_on_sale.png" alt="Bar chart of how far ahead tickets went on sale: electronic shows cluster at one to three months, other music at three to six months and beyond">
+  <figcaption><strong>How far ahead tickets go on sale.</strong> Most electronic shows appear one to three months before the date; most other concerts appear three months or more ahead.</figcaption>
+</figure>
+
+<h2>How far the listing alone can go</h2>
+
+<p>
+  The project also tested how well these everyday details can pick out electronic shows when nobody
+  has said what the music is. A set of 144 shows was kept aside and never used to learn the patterns,
+  half of them electronic and half not. Then each show was judged from only its start time, day,
+  number of artists, month and on-sale date. The best approach sorted 112 of the 144 correctly, nearly
+  eight in ten, and every approach tried landed between seven and eight in ten. That is far better
+  than a coin flip, good enough to flag likely electronic nights in a feed of new listings. More elaborate
+  approaches did not help. The simplest way of adding up the evidence, where each detail gives its own
+  push toward &ldquo;electronic&rdquo; or &ldquo;not&rdquo;, did as well as anything else. That suggests
+  the limit is in the listings, not in the effort spent reading them. About one show in seven fooled
+  every approach. These were mostly famous electronic artists playing early, concert-style dates at Red Rocks,
+  Mission Ballroom or the Fillmore, and late-night shows of other music, such as Latin concerts at dance
+  halls, that look exactly like club nights. Telling those apart needs to know who is playing,
+  not just when.
+</p>
+
+<figure>
+  <img src="assets/figures/conclusions/how_often_right.png" style="max-width:560px; margin:0 auto" alt="Grid of 144 squares, 112 blue for shows sorted correctly and 32 grey for shows sorted wrongly">
+  <figcaption><strong>How often the listing alone was enough.</strong> Of 144 shows set aside for the final check, 112 were sorted correctly from their listing alone.</figcaption>
+</figure>
+
+<h2>What to do with it</h2>
+
+<p>
+  For listeners, the advice is direct. Check often rather than rarely, follow a few venues rather than
+  a genre label, and treat any new late Friday or Saturday listing at a club as a likely electronic
+  night even when it says nothing about the music. A simple alert built on those rules would already
+  surface most of the scene, days or weeks before a monthly check would. For artists and promoters,
+  the findings are a reminder that a show that cannot be found cannot be attended. Filling in the
+  genre correctly and announcing earlier, even by a couple of weeks, would put a show in front of
+  listeners who plan ahead. Venues benefit from a clear identity, because the rooms that consistently
+  program one kind of night are the easiest for their audience to find and trust. Ticketing platforms
+  could do more with what they already hold. The start time, day and on-sale date already separate most
+  electronic nights from other concerts, and they could fill the gap wherever the genre field is empty.
+  Some limits remain. The listings come from a single ticketing company, small events sold elsewhere
+  are missing, and a few months of collection cannot yet show how the scene changes from year to year.
+  Collection continues every few days, so the record keeps growing. The next step is to add who
+  is playing, which artists share bills and which rooms book them. That would let the same approach
+  recommend not just a likely electronic night, but the right one for each listener.
 </p>
 
 </main>

@@ -1,0 +1,7 @@
+model,accuracy,correct of 144,roc_auc,electronic found (of 72),false alarms (of 72)
+Naive Bayes (multinomial),0.75,108,0.803,48,12
+"Decision tree (Gini, depth 5)",0.708,102,0.773,55,25
+Logistic regression,0.771,111,0.82,52,13
+AdaBoost (99 stumps),0.743,107,0.829,48,13
+Gradient boosting,0.778,112,0.826,54,14
+XGBoost,0.708,102,0.838,42,12

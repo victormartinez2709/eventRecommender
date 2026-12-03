@@ -1,0 +1,3 @@
+model,accuracy,correct of 144,roc_auc,electronic found (of 72),false alarms
+"AdaBoost, 99 stumps, rate 1.0 (Part 4)",0.743,107,0.829,48,13
+"Gradient boosting, 93 trees of depth 1, rate 0.3",0.778,112,0.826,54,14
