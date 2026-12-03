@@ -160,14 +160,14 @@
 <ul>
   <li>Labeled data: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module3/events_labeled.csv">exports/module3/events_labeled.csv</a></li>
   <li>Training set (with a column marking the 68 validation events): <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_train.csv">exports/module5/xgb_train.csv</a> &middot; Testing set: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_test.csv">exports/module5/xgb_test.csv</a></li>
-  <li>Tuning results: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_cv_results.csv">exports/module5/xgb_cv_results.csv</a> &middot; Model comparison: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/model_comparison.csv">exports/module5/model_comparison.csv</a></li>
+  <li>Tuning results: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/xgb_cv_results.csv">exports/module5/xgb_cv_results.csv</a> &middot; Model comparison: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/model_comparison.csv">exports/module5/model_comparison.csv</a> &middot; Pairwise tests: <a href="https://github.com/victormartinez2709/eventRecommender/blob/main/exports/module5/model_pairwise_tests.csv">exports/module5/model_pairwise_tests.csv</a></li>
 </ul>
 
 <h2 id="code">Code</h2>
 
 <ul>
   <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/xgboost_model.py">xgboost_model.py</a> &mdash; one-hot encoding, the three sets, the cross-validated tuning with early stopping, the final model, tree 1 by hand and the feature importance (named so that it does not hide the <code>xgboost</code> package)</li>
-  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/compare_models.py">compare_models.py</a> &mdash; every supervised model on the site, on the same 144 test events</li>
+  <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/compare_models.py">compare_models.py</a> &mdash; every supervised model on the site, on the same 144 test events, and a test of whether their differences are real</li>
   <li><a href="https://github.com/victormartinez2709/eventRecommender/blob/main/concept_figures_m5.py">concept_figures_m5.py</a> &mdash; Figures 1&ndash;2</li>
 </ul>
 
@@ -346,6 +346,48 @@ accuracy_score(y_test, model.predict(X_test))  #predict uses the trees up to the
   concerts at Stampede. Two are labeling errors (a Nutcracker ballet filed as electronic and an MGMT DJ set
   filed as not). No model that reads only the format can sort these out. On 144 events one event is 0.7 points, so the order of the top four
   models could change on a different set of shows.
+</p>
+
+<h3>Which methods were most useful, and are the differences real?</h3>
+
+<p>
+  The gaps in the table are smaller than the uncertainty of a 144-event test. A 95% interval
+  for each accuracy is about &plusmn;7 points wide (gradient boosting 0.703&ndash;0.838, the decision
+  tree and XGBoost 0.629&ndash;0.776), so every interval overlaps every other. Because all six models
+  were scored on the same events, a sharper check is the <strong>exact McNemar test</strong>. It looks
+  only at the events on which two models disagree and asks whether the split could be a coin flip.
+  Gradient boosting and logistic regression disagree on just 7 events (4 to 3, p = 1.0), so they cannot
+  be told apart. Only one pair falls below 0.05: gradient boosting against XGBoost (15 to 5,
+  p = 0.041). Gradient boosting against the single tree comes next (16 to 6, p = 0.052). But 15 pairs
+  were tested, and one p-value near 0.04 is about what chance alone would produce. After a Bonferroni
+  correction (p &times; 15) no pair is significant, the smallest being 0.62. The data therefore support
+  a pattern, not a ranking. The models that add up separate effects (gradient boosting with stumps,
+  logistic regression, Naive Bayes) are always at or near the top, and the single tree and XGBoost at
+  the 0.5 cutoff are at the bottom, but the order among the top four is not established. Separating
+  them would take a much larger labeled set.
+</p>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Method (tab)</th><th>What it contributed</th><th>Verdict</th></tr>
+  <tr><td>Logistic regression (Regression)</td><td>Within one event of the best accuracy (0.771) with no tuning, and odds ratios that say how much each fact moves the odds</td><td><strong>Most useful</strong> classifier: near-best and the easiest to explain</td></tr>
+  <tr><td>Gradient boosting (GradientBoosting)</td><td>Best accuracy (0.778); its tuning chose stumps, which confirmed that the signal is a sum of separate effects</td><td><strong>Most useful</strong> for accuracy, but needs tuning and is harder to read</td></tr>
+  <tr><td>Linear regression (Regression)</td><td>The only method that answered the timing question: 46% of the variation in lead time explained, with the venue the strongest factor</td><td><strong>Most useful</strong> for the advice to check every few days</td></tr>
+  <tr><td>Clustering and PCA (Clustering, PCA)</td><td>Four venue families, and the finding that the main difference between venues is the format (club night against concert), not the genre</td><td><strong>Useful</strong>: they pointed to start time and weekday as the features every later model used</td></tr>
+  <tr><td>Naive Bayes (NaiveBayes)</td><td>0.750, fast, and category ratios that read like rules</td><td><strong>Useful</strong> baseline, close to the top</td></tr>
+  <tr><td>AdaBoost (AdaBoost)</td><td>0.743; its exponential loss gives very large weight to mislabeled or unusual events</td><td>Middle</td></tr>
+  <tr><td>XGBoost (XGBoost)</td><td>Highest ROC AUC (0.838), so the best at ranking a feed, but 0.708 at the 0.5 cutoff; the penalties and early stopping bought nothing on 336 events, and the validation set cost 68 training events</td><td><strong>Less useful</strong> here; better suited to larger tables</td></tr>
+  <tr><td>Decision tree (DecTrees)</td><td>0.708 with 25 false alarms, twice any other model; its rules are readable and its first split (start time) matched every other method</td><td><strong>Least useful</strong> for prediction, useful for explaining</td></tr>
+</table>
+</div>
+
+<p>
+  <strong>Why the simple methods win.</strong> The format of a listing carries a few strong signals
+  that each push on their own: a late start, a weekend night and a short on-sale window. They barely
+  interact, so methods that add up separate effects describe the data well. Methods built to find
+  interactions (one deep tree, deeper boosted trees) mostly learn noise from 336 training events.
+  More machinery does not raise the ceiling either, because the ceiling is set by the listings:
+  20 test events are wrong under every model, and no method that reads only the format can fix them.
 </p>
 
 <h2 id="conclusions">Conclusions</h2>

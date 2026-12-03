@@ -105,3 +105,30 @@ ax.set_xlabel("accuracy on the same 144 test events")
 ax.set_title("Every supervised model on the site, same testing set")
 fig.savefig(FIGS + "model_comparison.png", dpi=160, bbox_inches="tight")
 plt.close(fig)
+
+#are the differences between models real, or could they be chance on 144 events?
+#exact McNemar test for every pair: only the events on which the two models disagree count,
+#and if the models were equally good each disagreement would go either way with probability 0.5
+from itertools import combinations
+from scipy.stats import binomtest
+
+right = preds.eq(y.values, axis=0)
+pairs = []
+for a, b in combinations(results, 2):
+    a_only = int((right[a] & ~right[b]).sum())
+    b_only = int((~right[a] & right[b]).sum())
+    p = binomtest(min(a_only, b_only), a_only + b_only, 0.5).pvalue if a_only + b_only else 1.0
+    pairs.append({"model_a": a, "model_b": b, "a right, b wrong": a_only, "b right, a wrong": b_only,
+                  "p_value": p, "p_value x 15 (Bonferroni)": min(1.0, 15 * p)})
+pairs = pd.DataFrame(pairs).sort_values("p_value")
+pairs.round(3).to_csv(DATA5 + "model_pairwise_tests.csv", index=False)
+print("\nexact McNemar test, every pair of models on the same 144 events:")
+print(pairs.round(3).to_string(index=False))
+
+#95% Wilson interval for each accuracy: how far it could move on another 144 shows
+z = 1.96
+for _, r in table.iterrows():
+    k, n = r["correct of 144"], 144
+    centre = (k + z ** 2 / 2) / (n + z ** 2)
+    half = z * np.sqrt(k * (n - k) / n + z ** 2 / 4) / (n + z ** 2)
+    print(f"{r['model']:32s} accuracy {r['accuracy']:.3f}  95% interval {centre - half:.3f}-{centre + half:.3f}")
